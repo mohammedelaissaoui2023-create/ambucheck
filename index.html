@@ -375,7 +375,7 @@ function init(){
       if(!d){ if(S.settingUp) return; S.route='noaccount'; render(); return; }
       if(d.disabled){S.route='disabled';render();return}
       S.user={id:u.uid,...d}; S.role=d.role;
-      if(firstSnap){firstSnap=false; S.route=S.role==='admin'?lsGet('amb_r_admin','dash'):'home'; if(S.role!=='admin'&&!['home','plan','disinf'].includes(S.route))S.route='home'; subscribe(); if(S.role==='admin')ensureAdminSlot();}
+      if(firstSnap){firstSnap=false; S.route=S.role==='admin'?lsGet('amb_r_admin','dash'):'home'; if(S.role!=='admin'&&!['home','plan','disinf'].includes(S.route))S.route='home'; subscribe(); }
       soft();
     },e=>{console.warn(e);S.route='noaccount';render()}));
   });
@@ -554,8 +554,8 @@ function vAuth(){
 let pickedRole='employee';
 function paintAdminSlots(){
   const el=$('#adminSlots'),b=$('#roleAdminBtn');if(!el)return;
-  const n=S.admins.length;el.textContent=n>=2?'Les 2 places administrateur sont déjà prises.':`Places administrateur restantes : ${2-n} sur 2.`;
-  if(b){b.disabled=n>=2;if(n>=2&&pickedRole==='admin'){pickedRole='employee';document.querySelectorAll('#roleSeg button').forEach(x=>x.classList.toggle('on',x.dataset.v==='employee'))}}
+  el.textContent='';
+  if(b)b.disabled=false;
 }
 async function doSignup(){
   const name=$('#suN').value.trim(),em=$('#suE').value.trim().toLowerCase(),pw=$('#suP').value;
@@ -566,12 +566,8 @@ async function doSignup(){
     let staff=null;try{const s=await P.db.doc('staff/'+em).get();if(s.exists)staff=s.data()}catch(e){}
     let role=staff?staff.role:pickedRole;const doc={name:(staff&&staff.name)||name,email:em,function:(staff&&staff.function)||'',role,createdAt:Date.now(),declared:!!staff};
     let note=staff?'Votre e-mail était enregistré : rôle '+(role==='admin'?'administrateur':'employé')+' appliqué.':'';
-    if(role==='admin'){
-      try{const a=await P.db.doc('config/admins').get();const uids=(a.exists&&a.data().uids)||[];
-        if(uids.length>=2)throw new Error('full');
-        const bt=P.db.batch();bt.set(P.db.doc('users/'+uid),doc);bt.set(P.db.doc('config/admins'),{uids:uids.concat([uid])});await bt.commit();
-      }catch(e){role='employee';doc.role='employee';await P.db.doc('users/'+uid).set(doc);note='Les 2 places administrateur sont prises : votre compte est créé comme employé.'}
-    }else await P.db.doc('users/'+uid).set(doc);
+    await P.db.doc('users/'+uid).set(doc);
+
     S.settingUp=false;toast(note||'Compte créé. Bienvenue !');
   }catch(e){S.settingUp=false;btn.disabled=false;toast(errMsg(e),true)}
 }
@@ -974,9 +970,9 @@ function vFleet(){
     const admins=S.users.filter(u=>u.role==='admin'&&!u.disabled);
     out+=`<div class="card"><h3>Déclarer un employé</h3><p class="small muted" style="margin-top:4px">Quand cette personne créera son compte avec cet e-mail, son nom, sa fonction et son rôle seront appliqués automatiquement.</p>
     <div class="two"><div><label class="f">Nom et prénom</label><input class="in" id="stN"></div><div><label class="f">E-mail</label><input class="in" id="stE" type="email" autocapitalize="off"></div></div>
-    <div class="two"><div><label class="f">Fonction</label><input class="in" id="stF" placeholder="Ambulancier, auxiliaire, régulateur…"></div><div><label class="f">Rôle</label><select class="in" id="stR"><option value="employee">Employé</option><option value="admin" ${admins.length>=2?'disabled':''}>Administrateur${admins.length>=2?' (2 sur 2 pris)':''}</option></select></div></div>
+    <div class="two"><div><label class="f">Fonction</label><input class="in" id="stF" placeholder="Ambulancier, auxiliaire, régulateur…"></div><div><label class="f">Rôle</label><select class="in" id="stR"><option value="employee">Employé</option><option value="admin">Administrateur</option></select></div></div>
     <button class="btn" style="margin-top:14px" data-act="addStaff">${I('user-plus')}Enregistrer</button></div>`;
-    out+=`<div class="card" style="margin-top:14px"><h3>Comptes actifs</h3><p class="small muted" style="margin-top:4px">Administrateurs : ${admins.length} sur 2.</p><div class="list">`+S.users.map(u=>`<div class="li" style="${u.disabled?'opacity:.5':''}"><span class="badge ${u.role==='admin'?'blue':''}">${I(u.role==='admin'?'shield':'user-round')}</span><div class="grow"><div class="ttl">${esc(u.name)}</div><div class="small muted">${u.role==='admin'?'Administrateur':esc(u.function||'Employé')}. ${esc(u.email||'')}${u.declared?'':'. Inscrit sans déclaration préalable'}</div></div>${u.id===P.uid?'<span class="tag">Vous</span>':`<button class="btn ghost sm" data-act="toggleU" data-id="${u.id}">${u.disabled?'Réactiver':'Désactiver'}</button>`}</div>`).join('')+`</div></div>`;
+    out+=`<div class="card" style="margin-top:14px"><h3>Comptes actifs</h3><p class="small muted" style="margin-top:4px">Administrateurs : ${admins.length}.</p><div class="list">`+S.users.map(u=>`<div class="li" style="${u.disabled?'opacity:.5':''}"><span class="badge ${u.role==='admin'?'blue':''}">${I(u.role==='admin'?'shield':'user-round')}</span><div class="grow"><div class="ttl">${esc(u.name)}</div><div class="small muted">${u.role==='admin'?'Administrateur':esc(u.function||'Employé')}. ${esc(u.email||'')}${u.declared?'':'. Inscrit sans déclaration préalable'}</div></div>${u.id===P.uid?'<span class="tag">Vous</span>':`<button class="btn ghost sm" data-act="toggleU" data-id="${u.id}">${u.disabled?'Réactiver':'Désactiver'}</button>`}</div>`).join('')+`</div></div>`;
     const pend=S.staff.filter(s=>!S.users.some(u=>(u.email||'').toLowerCase()===s.id));
     out+=`<div class="card" style="margin-top:14px"><h3>Déclarés, pas encore inscrits</h3><div class="list">${pend.map(s=>`<div class="li"><span class="badge">${I('mail')}</span><div class="grow"><div class="ttl">${esc(s.name)}</div><div class="small muted">${esc(s.function||'')}${s.function?'. ':''}${s.role==='admin'?'Administrateur':'Employé'}. ${esc(s.id)}</div></div><button class="btn ghost sm" data-act="delStaff" data-id="${esc(s.id)}" aria-label="Supprimer">${I('trash-2')}</button></div>`).join('')||'<div class="empty">Personne en attente.</div>'}</div></div>`;
   }else out+=vDisinfRegistry(true);
